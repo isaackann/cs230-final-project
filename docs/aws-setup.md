@@ -34,10 +34,14 @@ Budget figures update a few times a day, so alerts can arrive hours late.
 
 New accounts start with 0 vCPU for G instances. Requests filed 2026-10-28:
 
-| Quota (us-east-2)                    | Code         | Requested |
-| ------------------------------------ | ------------ | --------- |
-| Running On-Demand G and VT instances | `L-DB2E81BA` | 8 vCPU    |
-| All G and VT Spot Instance Requests  | `L-3819A6DF` | 8 vCPU    |
+| Quota (us-east-2)                    | Code         | Requested | Support case      |
+| ------------------------------------ | ------------ | --------- | ----------------- |
+| Running On-Demand G and VT instances | `L-DB2E81BA` | 8 vCPU    | `179316131500809` |
+| All G and VT Spot Instance Requests  | `L-3819A6DF` | 8 vCPU    | `179316131500762` |
+
+Both were denied with a generic "ramp up gradually" reply. Both cases were
+reopened with a detailed use case and a reduced ask of 4 vCPU each (one
+`g5.xlarge`). Follow replies in the Support Center under those case IDs.
 
 Status: Service Quotas → [Quota request history](https://us-east-2.console.aws.amazon.com/servicequotas/home/requests)
 (the Region selector must say US East (Ohio)).

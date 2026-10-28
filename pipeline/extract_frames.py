@@ -156,6 +156,10 @@ def process_dish(dish_id, sink, ff, k, size):
             timing["download_s"] += time.time() - t
             if not ok:
                 continue
+            if video.stat().st_size == 0:  # a few source videos are empty files
+                manifest.setdefault("empty_cameras", []).append(cam)
+                video.unlink()
+                continue
             t = time.time()
             n = count_frames(ff, video)
             indices = pick_indices(n, k)

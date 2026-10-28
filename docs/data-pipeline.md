@@ -23,6 +23,10 @@ Things to know about the videos:
 - **Not every dish has all four cameras.** For example, `dish_1556572657` has only C and D,
   and the public bucket returns 404 for the missing ones. Each dish's manifest records which
   cameras exist.
+- **213 dishes have no side-angle video at all.** Their manifests have an empty `cameras`
+  object; drop them when building side-angle train/test lists.
+- A few source videos exist but are **0-byte files** (e.g. `dish_1560368815/camera_D.h264`).
+  These are skipped and listed under `empty_cameras` in the manifest.
 - Some streams log harmless `error while decoding MB` warnings from ffmpeg. The frames still decode.
 
 ## Frame extraction (`pipeline/extract_frames.py`)
@@ -83,6 +87,15 @@ The frames in storage are a pool. The model sees a random subset per example:
 | 2026-10-27        | Laptop (M-series, 2 workers) | 2      | ~8 s per dish including download; 24 frames, ~12.5 KB per frame |
 | `20261027-213126` | EC2 `c7i.large`, 2 workers   | 10     | All failed: Ubuntu's ffmpeg 6.1 prints no `frame=` count for stream copies. Fixed by counting packets with `-f framecrc`. |
 | `20261027-215500` | EC2 `c7i.large`, 2 workers   | 10     | All 10 done, all 4 cameras each. 66.8 s wall (6.7 s/dish), 160 frames, 2.1 MB of JPEGs from 798 MB of video. |
+| `20261027-215710` | EC2 `c7i.2xlarge`, 8 workers | 4,996  | **Full run.** 4,995 done, 10 skipped (test), 1 failed (0-byte camera D video). 80 min wall; 73,768 frames, 1.09 GB from 191 GB of video; 1,871 harmless decode warnings. |
+| 2026-10-28 retry  | Laptop, 1 worker             | 1      | `dish_1560368815` redone after skipping empty videos: cameras A, B, C. |
+
+### Final dataset (`frames/256px/`)
+
+- 5,006 manifests (every dish), 73,940 frames, 1.10 GB.
+- Cameras per dish: 4,273 have all 4, 353 have 3, 167 have 2, 0 have 1, 213 have none
+  (4,793 dishes usable). Dishes per camera: A 4,332, B 4,762, C 4,617, D 4,774.
+- Only one empty source video: `dish_1560368815` camera D.
 
 ### Full-run estimate (from `20261027-215500`)
 
