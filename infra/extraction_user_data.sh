@@ -24,4 +24,5 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -q ffmpeg python3-boto3
 
 python3 -c "import boto3; boto3.client('s3').download_file('$BUCKET', 'runs/$RUN_ID/extract_frames.py', '/opt/extract_frames.py')"
 cd /tmp
+python3 /opt/extract_frames.py --copy-metadata "s3://$BUCKET/metadata" || echo "metadata copy failed"
 python3 /opt/extract_frames.py __ARGS__ --summary "s3://$BUCKET/runs/$RUN_ID/summary.json" || echo "extract_frames.py exited with $?"
