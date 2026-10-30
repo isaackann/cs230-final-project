@@ -10,6 +10,7 @@ wearables-first perspective via multiple first-person POVs.
 
 ```
 pipeline/extract_frames.py        video -> 256px frames, local or S3
+pipeline/build_index.py           manifests + labels + splits -> index CSVs and label stats
 infra/launch_extraction.py        runs the extraction on a self-terminating EC2 instance
 infra/extraction_user_data.sh     boot script for that instance
 docs/aws-setup.md                 AWS project, cost controls, quotas, S3, IAM

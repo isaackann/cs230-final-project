@@ -18,7 +18,9 @@ https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/
 
 Things to know about the videos:
 
-- They are raw H.264 streams (no container), 1920×1080, roughly 140-300 frames each.
+- They are raw H.264 streams (no container), 1920×1080. Most have 30-45 frames (median 38);
+  early cafe1 dishes have about 120-156. A few dozen run to thousands of frames because the
+  camera kept recording, and their evenly spaced frames often show no food.
   The four cameras look at the plate from different sides while it sweeps through the frame.
 - **Not every dish has all four cameras.** For example, `dish_1556572657` has only C and D,
   and the public bucket returns 404 for the missing ones. Each dish's manifest records which
@@ -70,6 +72,49 @@ Copy the metadata CSVs and splits into the bucket (one time):
 python pipeline/extract_frames.py --copy-metadata s3://cs230-nutrition5k-859867728284-us-east-2-an/metadata
 ```
 
+## Training index (`pipeline/build_index.py`)
+
+Joins the manifests, the cafe1 labels and the official splits into a small index:
+
+```bash
+python pipeline/build_index.py --profile cs230 --dest ./out/index
+```
+
+The current index is at `s3://cs230-nutrition5k-859867728284-us-east-2-an/index/v1/`
+(built 2026-10-29 with the defaults below). Build with changed filters into a new `index/vN/`
+prefix rather than overwriting, so earlier training runs stay reproducible.
+
+| File               | Contents                                                                 |
+| ------------------ | ------------------------------------------------------------------------ |
+| `dishes.csv`       | One row per dish: split, 5 targets, cameras, `label_ok`, `label_flags`, `group_id`, `twin_in_train` |
+| `views.csv`        | One row per usable camera view: dish, split, camera, `n_frames`, frame files |
+| `label_stats.json` | Mean and std per target over train dishes with `label_ok=1`              |
+| `report.json`      | What each filter dropped, flagged dishes, parameters                     |
+
+Rules:
+
+- **Cafe1 only.** The official splits list exactly the 4,768 cafe1 dishes. The 238 cafe2
+  dishes have mass but all nutrient totals are 0, and the paper didn't use them.
+- **Dishes without side-angle video are dropped:** 162 cafe1 dishes.
+- **Camera views with fewer than 10 or more than 300 video frames are dropped:** 39 views.
+  Long videos usually show an empty scene. The 160-300 range hasn't been checked visually.
+- **Implausible labels are flagged** (`label_ok=0`), not dropped: more than 9 kcal/g, mass over 3,000 g, or 0 kcal.
+  There are 12. Train and validation should skip them. Test should report metrics with and without them.
+- **Label twins.** 507 groups of dishes have identical labels. Most are the same plate scanned
+  minutes apart, and the official split puts twins in both train and test.
+  - Dishes with identical labels share a `group_id`.
+  - Validation is about 10% of official train, chosen by group, so it has no twins in train or test.
+  - The official test split is kept for comparison with the paper. Its 148 dishes with a twin in
+    train have `twin_in_train=1`, and test error should also be reported without them.
+
+Result (seed 0):
+
+| Split | Dishes | `label_ok` | Views  |
+| ----- | ------ | ---------- | ------ |
+| train | 3,535  | 3,527      | 13,596 |
+| val   | 395    | 394        | 1,506  |
+| test  | 676    | 673        | 2,596  |
+
 ## How training should use the frames
 
 The frames in storage are a pool. The model sees a random subset per example:
@@ -77,7 +122,7 @@ The frames in storage are a pool. The model sees a random subset per example:
 - **N ≤ 4 frames per example**, a random count from 1 to 4.
 - Draw them from **one or two neighboring cameras** (A-B, B-C, C-D, D-A), to look
   like what a wearable camera would see when glancing at a plate from one side.
-- Keep all frames of a dish in the same split (use the official `rgb_*_ids.txt` splits).
+- Keep all frames of a dish in the same split. Use the `split` column of the index.
 - Evaluate with 1, 2 and 4 frames to plot error against the number of views.
 
 ## Test runs

@@ -34,22 +34,25 @@ Budget figures update a few times a day, so alerts can arrive hours late.
 
 New accounts start with 0 vCPU for G instances. Requests filed 2026-10-28:
 
-| Quota (us-east-2)                    | Code         | Requested | Support case      |
-| ------------------------------------ | ------------ | --------- | ----------------- |
-| Running On-Demand G and VT instances | `L-DB2E81BA` | 8 vCPU    | `179316131500809` |
-| All G and VT Spot Instance Requests  | `L-3819A6DF` | 8 vCPU    | `179316131500762` |
+| Quota (us-east-2)                    | Code         | Requested | Support case      | Status                         |
+| ------------------------------------ | ------------ | --------- | ----------------- | ------------------------------ |
+| Running On-Demand G and VT instances | `L-DB2E81BA` | 8 vCPU    | `179316131500809` | **Approved 2026-10-29: 8 vCPU** |
+| All G and VT Spot Instance Requests  | `L-3819A6DF` | 8 vCPU    | `179316131500762` | Pending (quota still 0)        |
 
-Both were denied with a generic "ramp up gradually" reply. Both cases were
+Both were first denied with a generic "ramp up gradually" reply. Both cases were
 reopened with a detailed use case and a reduced ask of 4 vCPU each (one
-`g5.xlarge`). Follow replies in the Support Center under those case IDs.
+`g5.xlarge`). The on-demand case was then approved for the full 8 vCPU.
+Follow the Spot case in the Support Center.
 
 Status: Service Quotas → [Quota request history](https://us-east-2.console.aws.amazon.com/servicequotas/home/requests)
 (the Region selector must say US East (Ohio)).
 
 The quota is a vCPU total shared by every G instance type. 8 vCPU allows one
 `g5.2xlarge` or two `g5.xlarge`/`g4dn.xlarge`. The plan is `g5.xlarge`
-(A10G, 24 GB, ~$1.01/hr on-demand), on Spot by default, saving a checkpoint
-to S3 every epoch so an interruption only costs the current epoch.
+(A10G, 24 GB, ~$1.01/hr on-demand), saving a checkpoint to S3 every epoch.
+Until the Spot quota is approved, runs are on-demand. Once it is, Spot
+becomes the default (usually well under half the on-demand price), and the
+per-epoch checkpoint means an interruption only costs the current epoch.
 
 ## S3 bucket
 
@@ -94,6 +97,7 @@ public Google Cloud Storage bucket read over HTTPS).
 
 ## Still to do
 
-- [ ] GPU quota approval
+- [x] On-demand GPU quota (8 vCPU, 2026-10-29)
+- [ ] Spot GPU quota
 - [ ] Alarm that stops a GPU instance when it sits idle (before the first GPU launch)
 - [ ] GPU training environment (Deep Learning AMI, data loading from S3)
