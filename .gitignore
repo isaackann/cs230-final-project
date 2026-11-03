@@ -8,3 +8,4 @@ workshop/
 *.pyc
 .DS_Store
 AGENTS.md
+data/
