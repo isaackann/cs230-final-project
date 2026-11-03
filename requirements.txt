@@ -1,2 +1,6 @@
 boto3[crt]
 imageio-ffmpeg
+numpy
+pillow
+torch
+torchvision
