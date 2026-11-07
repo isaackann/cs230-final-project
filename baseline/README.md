@@ -46,5 +46,7 @@ calories 50.6 kcal, protein 5.1 g, carbs 5.1 g, fat 3.2 g. can differ a little o
     python3 summarize_runs.py --runs_dir runs
     tensorboard --logdir runs
 
+results/ has the plots and table from the freeze comparison (val split, 15 epochs each).
+
 every field in config.py is a flag. each run gets runs/<run_name>/ with config.json,
 history.csv, summary.json, best.pt and last.pt. finished runs are skipped when a sweep is rerun.

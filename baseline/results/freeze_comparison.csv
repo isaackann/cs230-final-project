@@ -1,0 +1,4 @@
+run_name,freeze_mode,num_views,lr,weight_decay,batch_size,dropout,hidden_dim,seed,min_train_views,epochs_requested,epochs_run,best_metric,best_epoch,train_time_s,best_val_loss,best_calories_mae,best_protein_mae,best_carbs_mae,best_fat_mae
+frozen,frozen,4,0.0001,0.0001,16,0.2,512,0,1,15,15,val_loss,13,935.9,0.3804,70.0513,6.6919,6.1146,4.9491
+full,full,4,0.0001,0.0001,16,0.2,512,0,1,15,15,val_loss,12,2248.3,0.2954,52.6395,5.3695,5.0926,3.5455
+layer4,layer4,4,0.0001,0.0001,16,0.2,512,0,1,15,15,val_loss,13,1115.3,0.283,50.5528,5.13,5.0599,3.2468
