@@ -1,4 +1,4 @@
-# datasets. fake one, my small local subset, and isaacs real one
+# datasets. fake one, my small local subset, and the real one
 import csv
 import os
 
@@ -104,7 +104,7 @@ def collate_simple(batch):
     }
 
 
-# isaacs totals are calories, mass, fat, carb, protein
+# the real datasets totals are calories, mass, fat, carb, protein
 # mine are calories, protein, carbs, fat so columns 0, 4, 3, 2
 ISAAC_TO_OURS = [0, 4, 3, 2]
 

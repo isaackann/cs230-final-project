@@ -34,7 +34,7 @@ class Config:
     data: str = "synthetic"          # synthetic, subset (my small one) or isaac
     data_dir: str = "data/subset"
     isaac_root: str = "data/bucket"  # local copy of the s3 bucket (index/v1, metadata, frames)
-    isaac_repo: str = "~/cs230_project"   # where isaacs repo is cloned
+    isaac_repo: str = "~/cs230_project"   # where the dataset repo is cloned
     val_views: int = 4               # frames per dish for val (fixed seeded draw)
     num_workers: int = 0
 

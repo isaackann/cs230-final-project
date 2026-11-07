@@ -26,7 +26,7 @@ mkdir -p $WORK/data $WORK/code
 # data (frames, index, metadata) from our bucket, skip old run folders
 aws s3 sync s3://$BUCKET/ $WORK/data --exclude "runs/*" --only-show-errors
 
-# my code + isaacs dataset.py
+# my code + the dataset.py
 aws s3 cp s3://$BUCKET/runs/$RUN_ID/code.tgz $WORK/code.tgz
 tar -xzf $WORK/code.tgz -C $WORK/code
 

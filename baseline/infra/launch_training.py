@@ -1,6 +1,6 @@
 # starts a gpu instance that runs one of my commands and then shuts itself down
-# based on isaacs launch_extraction.py
-# 1. zips my .py files + isaacs dataset.py and puts them in the bucket under runs/<run_id>/
+# based on the extraction launcher in the repo
+# 1. zips my .py files + the datasets dataset.py and puts them in the bucket under runs/<run_id>/
 # 2. instance syncs the data, runs the command, uploads results to runs/<run_id>/results/
 # by default it only PRINTS the plan, add --launch to really start it
 #   python3 infra/launch_training.py --cmd "train.py --data isaac --isaac_root {root} --isaac_repo {repo} --epochs 1"

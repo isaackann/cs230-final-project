@@ -31,7 +31,7 @@ def set_seed(seed):
 
 
 def get_target_stats(train_ds):
-    # isaacs dataset already has mean and std from label_stats.json
+    # the real dataset already has mean and std from label_stats.json
     if hasattr(train_ds, "target_mean"):
         return train_ds.target_mean.float(), train_ds.target_std.float()
     labels = train_ds.labels
@@ -118,7 +118,7 @@ def main(cfg):
             if epoch == 1 and n == 0:
                 print("first batch", tuple(images.shape), "views per dish", mask.sum(dim=1).tolist())
 
-            # isaacs dataset already picks random frames, mine dont
+            # the real dataset already picks random frames, mine dont
             if cfg.data != "isaac":
                 v = random.randint(cfg.min_train_views, images.shape[1])
                 view_idx = torch.randperm(images.shape[1])[:v]

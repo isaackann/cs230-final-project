@@ -1,7 +1,7 @@
 # downloads a small subset of nutrition5k, 4 frames per dish (one per side camera A-D)
 # center crop + resize to 224
 # videos are ~20MB each so we only get the first 1MB (range request), thats ~14 frames
-# this is just for dev, not the same as isaacs real pipeline
+# this is just for dev, not the same as the real pipeline
 # no imports from the project so it can run with python3 -I
 #   python3 -I prepare_subset.py --out_dir data/subset --n_pool 80 --n_test 20
 import argparse
