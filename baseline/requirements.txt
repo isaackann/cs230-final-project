@@ -1,0 +1,10 @@
+torch
+torchvision
+numpy
+pillow
+pandas
+matplotlib
+tensorboard
+# only for infra/launch_training.py and prepare_subset.py
+boto3[crt]
+imageio-ffmpeg
