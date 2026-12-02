@@ -7,3 +7,4 @@ main_view_pw2_abs0.3_15ep,"main, view tokens, pos_weight 2, absent penalty 0.3, 
 main_spatial_15ep,"main, spatial tokens, pos_weight 10, 15 ep",main,15,13,0.3037,51.18,5.48,5.39,3.74,0.341,12.38,169.6,24.1
 main_spatial_30ep,"main, spatial tokens, pos_weight 10, 30 ep",main,30,28,0.2718,46.54,5.16,4.48,3.41,0.35,11.42,160.5,48.3
 main_spatial_2stage_30ep,"main, spatial tokens, two-stage (nutrient loss from epoch 11), 30 ep",main,30,27,0.3189,53.12,5.58,5.89,3.88,0.344,12.07,153.8,50.3
+main_spatial_full_30ep,"main, spatial tokens, full resnet fine-tuned (backbone lr x0.1), 30 ep",main,30,27,0.3002,50.75,5.52,5.3,3.64,0.348,12.01,155.7,113.0

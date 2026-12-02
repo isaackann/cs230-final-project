@@ -9,7 +9,7 @@ once, on the final models.
 
 ## shared settings
 
-every run: resnet-50 with layer4 fine-tuned, adam lr 1e-4, weight decay 1e-4, batch 16,
+every run: resnet-50 with layer4 fine-tuned (except main_spatial_full_30ep), adam lr 1e-4, weight decay 1e-4, batch 16,
 cosine lr schedule, 1-4 random training views, seed 0. runs differ only in what the name says.
 
 | run | val loss | cal (kcal) | protein (g) | carbs (g) | fat (g) |
@@ -22,6 +22,7 @@ cosine lr schedule, 1-4 random training views, seed 0. runs differ only in what 
 | main_spatial_15ep | 0.304 | 51.2 | 5.5 | 5.4 | 3.7 |
 | main_spatial_30ep | 0.272 | 46.5 | 5.2 | 4.5 | 3.4 |
 | main_spatial_2stage_30ep | 0.319 | 53.1 | 5.6 | 5.9 | 3.9 |
+| main_spatial_full_30ep | 0.300 | 50.8 | 5.5 | 5.3 | 3.6 |
 
 - spatial tokens (7x7 grid per frame) beat view tokens (one averaged vector per frame) by a
   wide margin, carbs most of all
@@ -31,6 +32,11 @@ cosine lr schedule, 1-4 random training views, seed 0. runs differ only in what 
   training, and the model went back to blending once the nutrient loss was on. so the limit
   is recognition (features, data per ingredient), not the loss balance. caveat: stage 1 used
   pos_weight 10, which inflates presence, so stage 1 totals were far too high
+- fine-tuning the whole resnet (backbone lr 1e-5) did not help either: presence F1 stayed
+  at 0.35 and val loss was worse (0.300 vs 0.272). train loss was also higher, so this is
+  slower learning, not overfitting. caveat: the 0.1 lr multiplier also slowed layer4, which
+  trains at 1e-4 in the other runs. with the two-stage result, this points to too little
+  data per ingredient as the limit on recognition, not the features
 - both models improve from 15 to 30 epochs and peak around epoch 28
 - the main model still trails the baseline, most on protein and fat
 - single seed: differences under ~0.02 val loss are within run-to-run noise
