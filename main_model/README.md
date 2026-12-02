@@ -23,6 +23,9 @@ loss = bce(presence, pos_weight) + lambda_mass * L1(grams, present items only) /
 the last term exists because, without it, ~200 absent ingredients each get a small p and
 together supply most of the predicted calories. val `phantom_kcal` tracks those calories.
 
+two-stage training: `--nutr_start_epoch N` turns the nutrient loss off before epoch N, so
+early epochs train presence and grams only (1 = on from the start, the default).
+
 the nutrient term uses the same scaling as the baseline loss, and `val_loss` is defined the
 same way for both models, so the two compare directly.
 

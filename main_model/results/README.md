@@ -21,10 +21,16 @@ cosine lr schedule, 1-4 random training views, seed 0. runs differ only in what 
 | main_view_pw2_abs0.3_15ep | 0.499 | 84.3 | 11.3 | 8.9 | 4.5 |
 | main_spatial_15ep | 0.304 | 51.2 | 5.5 | 5.4 | 3.7 |
 | main_spatial_30ep | 0.272 | 46.5 | 5.2 | 4.5 | 3.4 |
+| main_spatial_2stage_30ep | 0.319 | 53.1 | 5.6 | 5.9 | 3.9 |
 
 - spatial tokens (7x7 grid per frame) beat view tokens (one averaged vector per frame) by a
   wide margin, carbs most of all
 - lowering pos_weight and penalizing grams on absent ingredients did not help
+- two-stage training (presence and mass only for epochs 1-10, nutrient loss from epoch 11)
+  did not help either. presence F1 plateaued at ~0.35 in stage 1, the same as one-stage
+  training, and the model went back to blending once the nutrient loss was on. so the limit
+  is recognition (features, data per ingredient), not the loss balance. caveat: stage 1 used
+  pos_weight 10, which inflates presence, so stage 1 totals were far too high
 - both models improve from 15 to 30 epochs and peak around epoch 28
 - the main model still trails the baseline, most on protein and fat
 - single seed: differences under ~0.02 val loss are within run-to-run noise

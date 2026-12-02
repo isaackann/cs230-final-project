@@ -4,7 +4,7 @@
 import argparse
 import random
 import time
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 
 import numpy as np
 import torch
@@ -107,6 +107,11 @@ def main(cfg):
         t0 = time.time()
         lr = optimizer.param_groups[0]["lr"]
 
+        # two-stage training: before nutr_start_epoch only presence and grams are trained
+        epoch_cfg = cfg if epoch >= cfg.nutr_start_epoch else replace(cfg, lambda_nutr=0.0)
+        if epoch == cfg.nutr_start_epoch and epoch > 1:
+            print("stage 2: nutrient loss on from epoch", epoch)
+
         # train one epoch
         model.train()
         sums = {"loss": 0.0, "bce": 0.0, "mass": 0.0, "nutr": 0.0, "absent": 0.0}
@@ -119,7 +124,7 @@ def main(cfg):
 
             out = model(images, mask)
             loss, parts = main_loss(out, batch["present"].to(device), batch["grams"].to(device),
-                                    batch["labels"].to(device), std, cfg, model)
+                                    batch["labels"].to(device), std, epoch_cfg, model)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()

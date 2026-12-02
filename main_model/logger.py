@@ -64,7 +64,7 @@ class RunLogger:
         summary = {"run_name": cfg.run_name, "model": "main"}
         for key in ["freeze_mode", "token_mode", "lr", "backbone_lr_mult", "lr_schedule",
                     "weight_decay", "batch_size", "dropout", "pos_weight", "lambda_mass",
-                    "lambda_nutr", "lambda_absent", "min_ingr_count", "seed", "num_views", "min_train_views"]:
+                    "lambda_nutr", "lambda_absent", "nutr_start_epoch", "min_ingr_count", "seed", "num_views", "min_train_views"]:
             summary[key] = getattr(cfg, key)
         summary.update({
             "epochs_requested": cfg.epochs,

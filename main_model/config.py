@@ -29,6 +29,8 @@ class Config:
     lambda_mass: float = 1.0
     lambda_nutr: float = 1.0
     lambda_absent: float = 0.0       # 0 = off. pushes presence down on absent ingredients
+    nutr_start_epoch: int = 1        # two-stage training: nutrient loss is off before this epoch
+                                     # (1 = on from the start, i.e. one stage)
 
     # training, same as the baseline
     lr: float = 1e-4
