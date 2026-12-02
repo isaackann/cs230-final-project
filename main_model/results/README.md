@@ -5,7 +5,7 @@ once, on the final models.
 
     val_summary.csv     best epoch of every run: val loss, nutrient MAEs, ingredient metrics
     val_curves.png      val loss and calorie MAE per epoch, baseline vs main model
-    runs/<run>/         config.json, history.csv (every epoch), summary.json for each run
+    run_files/<run>/    config.json, history.csv (every epoch), summary.json for each run
 
 ## shared settings
 
