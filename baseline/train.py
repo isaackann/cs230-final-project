@@ -98,6 +98,11 @@ def main(cfg):
     if len(backbone_params) > 0:
         groups.append({"params": backbone_params, "lr": cfg.lr * cfg.backbone_lr_mult})
     optimizer = torch.optim.Adam(groups, weight_decay=cfg.weight_decay)
+    scheduler = None
+    if cfg.lr_schedule == "cosine":
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.epochs)
+    elif cfg.lr_schedule != "none":
+        raise ValueError("unknown lr_schedule " + cfg.lr_schedule)
     num_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print("freeze mode", cfg.freeze_mode, "trainable params", num_trainable)
     loss_fn = nn.L1Loss()
@@ -143,6 +148,8 @@ def main(cfg):
         logger.log_epoch(epoch, train_loss, val_loss, val_mae, lr, epoch_time)
         print("epoch", epoch, "train", round(train_loss, 4), "val", round(val_loss, 4),
               "cal mae", round(val_mae["calories"], 2), "time", round(epoch_time))
+        if scheduler is not None:
+            scheduler.step()   # after logging, so the logged lr is the one this epoch used
 
         if cfg.best_metric == "val_loss":
             score = val_loss

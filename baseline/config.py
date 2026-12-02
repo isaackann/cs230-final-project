@@ -25,6 +25,7 @@ class Config:
     lr: float = 1e-4
     weight_decay: float = 1e-4
     backbone_lr_mult: float = 1.0    # lr for the unfrozen resnet part = lr * this (head uses lr)
+    lr_schedule: str = "none"        # none (fixed lr) or cosine (lr decays to ~0 by the last epoch)
     batch_size: int = 8
     epochs: int = 10
     seed: int = 0
