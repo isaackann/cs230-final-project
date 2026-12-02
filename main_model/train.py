@@ -96,7 +96,9 @@ def main(cfg):
     mean, std = target_stats(train_ds)
     std = std.to(device)
 
-    model = build_model(cfg, stats=ingredient_stats(train_ds, cfg.min_ingr_count)).to(device)
+    stats = ingredient_stats(train_ds, cfg.min_ingr_count)
+    stats["target_std"] = std.cpu()   # only used by the hybrid correction head
+    model = build_model(cfg, stats=stats).to(device)
     check_lookup(model, train_ds)
     optimizer, scheduler = make_optimizer(cfg, model)
     n_train = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -114,7 +116,7 @@ def main(cfg):
 
         # train one epoch
         model.train()
-        sums = {"loss": 0.0, "bce": 0.0, "mass": 0.0, "nutr": 0.0, "absent": 0.0}
+        sums = {"loss": 0.0, "bce": 0.0, "mass": 0.0, "nutr": 0.0, "absent": 0.0, "corr": 0.0}
         n = 0
         for batch in train_loader:
             images = batch["images"].to(device)
@@ -142,7 +144,8 @@ def main(cfg):
         row = {"epoch": epoch, "train_loss": sums["loss"] / n, "lr": lr,
                "epoch_time_s": time.time() - t0,
                "train_bce": sums["bce"] / n, "train_mass": sums["mass"] / n,
-               "train_nutr": sums["nutr"] / n, "train_absent": sums["absent"] / n, **val}
+               "train_nutr": sums["nutr"] / n, "train_absent": sums["absent"] / n,
+               "train_corr": sums["corr"] / n, **val}
         logger.log_epoch(row)
         print(f"epoch {epoch}  train {row['train_loss']:.4f} (bce {row['train_bce']:.4f} "
               f"mass {row['train_mass']:.4f} nutr {row['train_nutr']:.4f} "
@@ -150,6 +153,8 @@ def main(cfg):
               f"val {row['val_loss']:.4f}  cal mae {row['calories_mae']:.2f}  "
               f"f1 {row['presence_f1']:.3f}  ingr g mae {row['ingr_mass_mae']:.1f}  "
               f"phantom {row['phantom_kcal']:.0f} kcal  "
+              + (f"lookup only {row['lookup_val_loss']:.4f}  corr {row['corr_kcal']:.0f} kcal  "
+                 if cfg.hybrid else "") +
               f"time {row['epoch_time_s']:.0f}s")
 
         # checkpoints

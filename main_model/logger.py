@@ -16,8 +16,9 @@ HISTORY_COLS = (
     + [name + "_mae" for name in TARGET_NAMES]
     + ["lr", "epoch_time_s"]
     # main model only
-    + ["train_bce", "train_mass", "train_nutr", "train_absent",
-       "presence_f1", "ingr_mass_mae", "dish_mass_mae", "phantom_kcal"]
+    + ["train_bce", "train_mass", "train_nutr", "train_absent", "train_corr",
+       "presence_f1", "ingr_mass_mae", "dish_mass_mae", "phantom_kcal",
+       "lookup_val_loss", "corr_kcal"]
 )
 
 
@@ -64,7 +65,8 @@ class RunLogger:
         summary = {"run_name": cfg.run_name, "model": "main"}
         for key in ["freeze_mode", "token_mode", "lr", "backbone_lr_mult", "lr_schedule",
                     "weight_decay", "batch_size", "dropout", "pos_weight", "lambda_mass",
-                    "lambda_nutr", "lambda_absent", "nutr_start_epoch", "min_ingr_count", "seed", "num_views", "min_train_views"]:
+                    "lambda_nutr", "lambda_absent", "nutr_start_epoch", "hybrid", "lambda_corr",
+                    "min_ingr_count", "seed", "num_views", "min_train_views"]:
             summary[key] = getattr(cfg, key)
         summary.update({
             "epochs_requested": cfg.epochs,
@@ -75,7 +77,8 @@ class RunLogger:
             "train_time_s": round(time.time() - self.start_time, 1),
         })
         for key in ["val_loss"] + [n + "_mae" for n in TARGET_NAMES] + \
-                   ["presence_f1", "ingr_mass_mae", "dish_mass_mae", "phantom_kcal"]:
+                   ["presence_f1", "ingr_mass_mae", "dish_mass_mae", "phantom_kcal",
+                    "lookup_val_loss", "corr_kcal"]:
             summary["best_" + key] = self.best_row[key]
 
         path = os.path.join(self.run_dir, "summary.json")

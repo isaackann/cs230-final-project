@@ -23,6 +23,12 @@ loss = bce(presence, pos_weight) + lambda_mass * L1(grams, present items only) /
 the last term exists because, without it, ~200 absent ingredients each get a small p and
 together supply most of the predicted calories. val `phantom_kcal` tracks those calories.
 
+hybrid head (`--hybrid true`): nutrients = lookup + a small correction predicted directly from
+the dish's average token (like the baseline head). the correction starts at 0 and
+`--lambda_corr` (default 0.1) adds lambda_corr * |correction| / train std to the loss, so the
+lookup does most of the work. val `lookup_val_loss` scores the lookup alone and `corr_kcal`
+is the average calorie correction per dish, which shows how much each part contributes.
+
 two-stage training: `--nutr_start_epoch N` turns the nutrient loss off before epoch N, so
 early epochs train presence and grams only (1 = on from the start, the default).
 
@@ -65,5 +71,6 @@ train both with the same settings (views, epochs, batch size, lr schedule) and t
 
     python3 summarize_runs.py --runs_dir <out_root>
 
-history.csv has the baseline's columns plus train_bce, train_mass, train_nutr, presence_f1,
-ingr_mass_mae (grams error on ingredients that are really there) and dish_mass_mae.
+history.csv has the baseline's columns plus train_bce, train_mass, train_nutr, train_corr,
+presence_f1, ingr_mass_mae (grams error on ingredients that are really there), dish_mass_mae,
+phantom_kcal, lookup_val_loss and corr_kcal.

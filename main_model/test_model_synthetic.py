@@ -13,7 +13,7 @@ STD = torch.tensor([200.0, 18.0, 15.0, 12.0])
 CFG = replace(Config(), attn_dim=64, attn_heads=4, ingr_hidden=32)   # small, so tests are fast
 
 
-def make_model(token_mode="view", freeze_mode="layer4", seed=0):
+def make_model(token_mode="view", freeze_mode="layer4", seed=0, hybrid=False):
     g = torch.Generator().manual_seed(seed)
     return IngredientModel(
         per_gram=torch.rand(K, 4, generator=g) * 3,
@@ -23,6 +23,7 @@ def make_model(token_mode="view", freeze_mode="layer4", seed=0):
         mass_scale=30.0,
         freeze_mode=freeze_mode, token_mode=token_mode, attn_dim=CFG.attn_dim,
         attn_heads=CFG.attn_heads, ingr_hidden=CFG.ingr_hidden, pretrained=False,
+        hybrid=hybrid, target_std=STD,
     )
 
 
@@ -90,7 +91,8 @@ def test_loss_parts():
     images, mask, present, grams, labels = fake_batch(model)
     # a perfect prediction gives ~0 for every loss part
     perfect = {"presence_logits": (present * 2 - 1) * 30, "mass": grams.clone(),
-               "expected_mass": grams.clone(), "totals": labels.clone()}
+               "expected_mass": grams.clone(), "lookup": labels.clone(),
+               "correction": torch.zeros_like(labels), "totals": labels.clone()}
     _, parts = main_loss(perfect, present, grams, labels, STD, CFG, model)
     assert all(v < 1e-6 for v in parts.values()), parts
     with torch.no_grad():
@@ -165,6 +167,59 @@ def test_checkpoint_roundtrip():
     print("checkpoint round trip ok")
 
 
+def test_hybrid_starts_at_lookup_and_ignores_padding():
+    # correction is 0 at the start, so totals = lookup. once it is nonzero, padded frames
+    # still must not change it
+    model = make_model("spatial", hybrid=True).eval()
+    images, mask, _, _, _ = fake_batch(model)
+    with torch.no_grad():
+        out = model(images, mask)
+        assert out["correction"].abs().max() == 0
+        assert torch.allclose(out["totals"], out["lookup"])
+        torch.nn.init.normal_(model.corr_head[-1].weight)
+        a = model(images, mask)["correction"]
+        images2 = images.clone()
+        images2[~mask] = torch.randn_like(images2[~mask])
+        b = model(images2, mask)["correction"]
+    assert a.abs().max() > 0 and torch.allclose(a, b, atol=1e-4)
+    print("hybrid: starts at the lookup, padding ignored")
+
+
+def test_hybrid_correction_and_penalty():
+    # labels 150 kcal above the lookup. training only the correction head should learn the
+    # offset with a small penalty, and stay near 0 with a huge one
+    def train_corr(lambda_corr):
+        torch.manual_seed(0)
+        model = make_model(freeze_mode="frozen", hybrid=True).train()
+        images, mask, present, grams, labels = fake_batch(model, b=4, v=2)
+        labels = labels + torch.tensor([150.0, 0, 0, 0])
+        cfg = replace(CFG, lambda_corr=lambda_corr)
+        opt = torch.optim.Adam(model.corr_head.parameters(), lr=1e-2)
+        for _ in range(150):
+            opt.zero_grad()
+            loss, _ = main_loss(model(images, mask), present, grams, labels, STD, cfg, model)
+            loss.backward()
+            opt.step()
+        with torch.no_grad():
+            return model.eval()(images, mask)["correction"][:, 0].mean().item()
+    small, huge = train_corr(0.1), train_corr(10.0)
+    print("hybrid: learned calorie correction", round(small, 1), "with lambda 0.1,",
+          round(huge, 1), "with lambda 10")
+    assert small > 60 and abs(huge) < 15
+
+
+def test_hybrid_checkpoint_roundtrip():
+    cfg = replace(CFG, token_mode="spatial", hybrid=True)
+    model = make_model("spatial", hybrid=True).eval()
+    torch.nn.init.normal_(model.corr_head[-1].weight)
+    rebuilt = build_model(cfg, state_dict=model.state_dict()).eval()
+    images, mask, _, _, _ = fake_batch(model)
+    with torch.no_grad():
+        assert torch.allclose(model(images, mask)["totals"], rebuilt(images, mask)["totals"])
+        assert torch.equal(rebuilt.target_std, STD)
+    print("hybrid checkpoint round trip ok")
+
+
 if __name__ == "__main__":
     test_shapes()
     test_padding_ignored()
@@ -174,4 +229,7 @@ if __name__ == "__main__":
     test_absent_term_only_moves_presence()
     test_overfit_tiny()
     test_checkpoint_roundtrip()
+    test_hybrid_starts_at_lookup_and_ignores_padding()
+    test_hybrid_correction_and_penalty()
+    test_hybrid_checkpoint_roundtrip()
     print("all main model tests passed")

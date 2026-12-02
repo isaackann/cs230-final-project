@@ -32,6 +32,11 @@ class Config:
     nutr_start_epoch: int = 1        # two-stage training: nutrient loss is off before this epoch
                                      # (1 = on from the start, i.e. one stage)
 
+    # hybrid head: nutrients = ingredient lookup + a small direct correction
+    hybrid: bool = False             # add the correction head
+    lambda_corr: float = 0.1         # L1 penalty on the correction (in train std units), keeps
+                                     # it small so the lookup does most of the work
+
     # training, same as the baseline
     lr: float = 1e-4
     weight_decay: float = 1e-4

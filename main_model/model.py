@@ -4,6 +4,7 @@
 #   K learned ingredient queries attend over the tokens of the dish
 #   per ingredient k: p_k = chance it is in the dish, r_k = its grams if it is
 #   expected grams m_k = p_k * r_k, dish nutrients n = sum_k m_k * per_gram[k]
+#   hybrid (optional): n = lookup + a small correction predicted directly from the dish's tokens
 import math
 
 import torch
@@ -54,11 +55,13 @@ class IngredientModel(nn.Module):
     prior (K,): share of train dishes with each ingredient, the starting presence
     typical_grams (K,): average grams when present, the starting mass
     mass_scale: average grams of a present ingredient, only used to scale the mass loss
+    hybrid: add the correction head. target_std (4,): train std of the targets, the
+            correction is predicted in std units and scaled back to kcal and grams
     """
 
     def __init__(self, per_gram, ingr_idx, prior, typical_grams, mass_scale,
                  freeze_mode="layer4", token_mode="view", attn_dim=512, attn_heads=8,
-                 ingr_hidden=128, dropout=0.2, pretrained=True):
+                 ingr_hidden=128, dropout=0.2, pretrained=True, hybrid=False, target_std=None):
         super().__init__()
         assert token_mode in ["view", "spatial"], "bad token mode " + str(token_mode)
         k, d = per_gram.shape[0], attn_dim
@@ -93,6 +96,16 @@ class IngredientModel(nn.Module):
         p = prior.float().clamp(1e-4, 0.5)
         self.presence_bias = nn.Parameter(torch.log(p / (1 - p)))       # p_k starts at the prior
         self.mass_bias = nn.Parameter(torch.full((k,), math.log(math.e - 1)))  # r_k starts at typical
+
+        # hybrid: direct correction from the average token of the dish, like the baseline head.
+        # last layer starts at 0, so training starts from the pure lookup
+        self.hybrid = hybrid
+        if hybrid:
+            self.register_buffer("target_std", target_std.float().clone())
+            self.corr_head = nn.Sequential(nn.Linear(d, 256), nn.ReLU(), nn.Dropout(dropout),
+                                           nn.Linear(256, 4))
+            nn.init.zeros_(self.corr_head[-1].weight)
+            nn.init.zeros_(self.corr_head[-1].bias)
 
     def train(self, mode=True):
         # batchnorm in frozen resnet parts stays in eval mode so its running stats dont drift
@@ -133,13 +146,21 @@ class IngredientModel(nn.Module):
         presence_logits = self.presence_head(x).squeeze(-1) + self.presence_bias   # (B, K)
         mass = self.typical_grams * F.softplus(self.mass_head(x).squeeze(-1) + self.mass_bias)
         expected_mass = torch.sigmoid(presence_logits) * mass                     # (B, K) grams
-        totals = expected_mass @ self.per_gram                                     # (B, 4)
+        lookup = expected_mass @ self.per_gram                                     # (B, 4)
+
+        correction = torch.zeros_like(lookup)
+        if self.hybrid:
+            real = (~pad).unsqueeze(-1).float()
+            pooled = (kv * real).sum(dim=1) / real.sum(dim=1)                      # (B, d)
+            correction = self.corr_head(pooled) * self.target_std                  # (B, 4)
 
         out = {
             "presence_logits": presence_logits,
             "mass": mass,
             "expected_mass": expected_mass,
-            "totals": totals,   # calories, protein, carbs, fat in kcal and grams
+            "lookup": lookup,           # nutrients from the ingredients alone
+            "correction": correction,   # 0 unless hybrid
+            "totals": lookup + correction,   # calories, protein, carbs, fat in kcal and grams
         }
         if return_attn:
             out["attn"] = attn_weights   # (B, K, T), averaged over heads
@@ -152,8 +173,10 @@ def build_model(cfg, stats=None, state_dict=None):
         k = state_dict["ingr_idx"].shape[0]
         # placeholders of the right size, load_state_dict fills in the real tables
         stats = {"per_gram": torch.zeros(k, 4), "ingr_idx": torch.zeros(k, dtype=torch.long),
-                 "prior": torch.full((k,), 0.01), "typical_grams": torch.ones(k), "mass_scale": 1.0}
+                 "prior": torch.full((k,), 0.01), "typical_grams": torch.ones(k), "mass_scale": 1.0,
+                 "target_std": torch.ones(4)}
     model = IngredientModel(**stats, freeze_mode=cfg.freeze_mode, token_mode=cfg.token_mode,
+                            hybrid=cfg.hybrid,
                             attn_dim=cfg.attn_dim, attn_heads=cfg.attn_heads,
                             ingr_hidden=cfg.ingr_hidden, dropout=cfg.dropout,
                             pretrained=cfg.pretrained and state_dict is None)

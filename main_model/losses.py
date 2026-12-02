@@ -7,7 +7,7 @@ from config import TARGET_NAMES
 
 def main_loss(out, batch_present, batch_grams, labels, std, cfg, model):
     """L = bce(presence) + lambda_mass * gram L1 + lambda_nutr * nutrient L1
-           + lambda_absent * absent grams
+           + lambda_absent * absent grams + lambda_corr * correction size (hybrid only)
 
     batch_present, batch_grams: (B, 555) from the batch. labels: (B, 4) true totals.
     std: (4,) train std of the targets.
@@ -18,6 +18,7 @@ def main_loss(out, batch_present, batch_grams, labels, std, cfg, model):
     - absent: expected grams p_k * r_k summed over ingredients NOT in the dish, divided by
       mass_scale. r_k is detached so only presence is pushed down, not the gram estimates.
       without it, ~200 absent ingredients with small p each add up to most of the calories
+    - corr: size of the hybrid correction divided by the train std (0 if not hybrid)
     returns the total loss and a dict of the parts
     """
     present = batch_present[:, model.ingr_idx]
@@ -35,9 +36,12 @@ def main_loss(out, batch_present, batch_grams, labels, std, cfg, model):
     p = torch.sigmoid(out["presence_logits"])
     absent = (p * out["mass"].detach() * ~is_present).sum(dim=1).mean() / model.mass_scale
 
-    total = bce + cfg.lambda_mass * mass + cfg.lambda_nutr * nutr + cfg.lambda_absent * absent
+    corr = (out["correction"].abs() / std).mean()
+
+    total = (bce + cfg.lambda_mass * mass + cfg.lambda_nutr * nutr
+             + cfg.lambda_absent * absent + cfg.lambda_corr * corr)
     return total, {"bce": bce.item(), "mass": mass.item(), "nutr": nutr.item(),
-                   "absent": absent.item()}
+                   "absent": absent.item(), "corr": corr.item()}
 
 
 class ValMetrics:
@@ -49,6 +53,8 @@ class ValMetrics:
     ingr_mass_mae: grams error on ingredients that are really there (r_k vs true grams)
     dish_mass_mae: error of the dish's total grams (sum of p_k * r_k vs true total)
     phantom_kcal: predicted calories per dish that come from ingredients NOT in the dish
+    lookup_val_loss: val_loss of the ingredient lookup alone (= val_loss unless hybrid)
+    corr_kcal: average size of the hybrid correction on calories, per dish
     """
 
     def __init__(self):
@@ -60,12 +66,16 @@ class ValMetrics:
         self.n_present = 0
         self.dish_mass_err = 0.0
         self.phantom_kcal = 0.0
+        self.lookup_loss_sum = 0.0
+        self.corr_kcal = 0.0
 
     def update(self, out, labels, std, batch_present, batch_grams, model):
         preds = out["totals"]
         self.n += preds.shape[0]
         self.loss_sum += ((preds - labels).abs() / std).mean(dim=1).sum().item()
         self.abs_err += (preds - labels).abs().sum(dim=0).cpu()
+        self.lookup_loss_sum += ((out["lookup"] - labels).abs() / std).mean(dim=1).sum().item()
+        self.corr_kcal += out["correction"][:, 0].abs().sum().item()
 
         present = batch_present[:, model.ingr_idx] > 0
         grams = batch_grams[:, model.ingr_idx]
@@ -88,4 +98,6 @@ class ValMetrics:
         result["ingr_mass_mae"] = self.mass_err / max(self.n_present, 1)
         result["dish_mass_mae"] = self.dish_mass_err / self.n
         result["phantom_kcal"] = self.phantom_kcal / self.n
+        result["lookup_val_loss"] = self.lookup_loss_sum / self.n
+        result["corr_kcal"] = self.corr_kcal / self.n
         return result
