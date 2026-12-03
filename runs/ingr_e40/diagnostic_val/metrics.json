@@ -1,0 +1,76 @@
+{
+  "checkpoint": "runs/ingr_e40/best.pt",
+  "checkpoint_sha256": "e662bf8f25e53ac494af633010bbb5119dfa343f5829d438484a281bac2bdd55",
+  "manifest_sha256": "db4c27a9c15aed0dbeb5d7d548e9f950e63c59696fed4764eb32ee0a528bf96c",
+  "split": "val",
+  "views": 4,
+  "n_dishes": 394,
+  "device": "cpu",
+  "variants": {
+    "current_p_times_r": {
+      "calories_mae": 51.02907943725586,
+      "protein_mae": 4.693112373352051,
+      "carbs_mae": 4.714524745941162,
+      "fat_mae": 3.216075897216797,
+      "calories_bias": 4.939862251281738,
+      "calories_mae_pct_of_mean": 25.813566425955578,
+      "mass_abs_err_per_dish_g": 184.87123107910156,
+      "mass_mae_present_g": 16.94230079650879,
+      "leakage_g_per_dish": 94.78462219238281,
+      "leakage_kcal_per_dish": 103.16395568847656,
+      "sum_mass_mae_g": 38.34470748901367
+    },
+    "remove_absent_mass_only": {
+      "calories_mae": 103.05770111083984,
+      "protein_mae": 8.420278549194336,
+      "carbs_mae": 7.359076976776123,
+      "fat_mae": 5.0103654861450195,
+      "calories_bias": -98.22408294677734,
+      "calories_mae_pct_of_mean": 52.13276121514137,
+      "mass_abs_err_per_dish_g": 90.08660125732422,
+      "mass_mae_present_g": 16.94230079650879,
+      "leakage_g_per_dish": 0.0,
+      "leakage_kcal_per_dish": 0.0,
+      "sum_mass_mae_g": 84.76273345947266
+    },
+    "true_presence_times_predicted_r": {
+      "calories_mae": 89.65862274169922,
+      "protein_mae": 7.365435600280762,
+      "carbs_mae": 6.391366004943848,
+      "fat_mae": 4.400806903839111,
+      "calories_bias": -82.9603042602539,
+      "calories_mae_pct_of_mean": 45.35470440238465,
+      "mass_abs_err_per_dish_g": 81.33805084228516,
+      "mass_mae_present_g": 15.296988487243652,
+      "leakage_g_per_dish": 0.0,
+      "leakage_kcal_per_dish": 0.0,
+      "sum_mass_mae_g": 72.66732788085938
+    },
+    "predicted_p_times_true_grams": {
+      "calories_mae": 38.51260757446289,
+      "protein_mae": 3.0678751468658447,
+      "carbs_mae": 2.7850558757781982,
+      "fat_mae": 1.8309329748153687,
+      "calories_bias": -38.51259994506836,
+      "calories_mae_pct_of_mean": 19.481984876535705,
+      "mass_abs_err_per_dish_g": 30.62112808227539,
+      "mass_mae_present_g": 5.758818626403809,
+      "leakage_g_per_dish": 0.0,
+      "leakage_kcal_per_dish": 0.0,
+      "sum_mass_mae_g": 30.527219772338867
+    },
+    "true_grams_lookup_oracle": {
+      "calories_mae": 6.940764251339715e-06,
+      "protein_mae": 4.3239842284492624e-07,
+      "carbs_mae": 5.26996188909834e-07,
+      "fat_mae": 4.0211861573880014e-07,
+      "calories_bias": 1.2985946113985847e-06,
+      "calories_mae_pct_of_mean": 3.511054501172291e-06,
+      "mass_abs_err_per_dish_g": 0.0,
+      "mass_mae_present_g": 0.0,
+      "leakage_g_per_dish": 0.0,
+      "leakage_kcal_per_dish": 0.0,
+      "sum_mass_mae_g": 0.10913868248462677
+    }
+  }
+}
