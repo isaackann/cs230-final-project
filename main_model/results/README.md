@@ -4,7 +4,7 @@ all numbers are on the **val** split (394 dishes, 4 views). no test numbers yet:
 once, on the final models.
 
     val_summary.csv     best epoch of every run: val loss, nutrient MAEs, ingredient metrics
-    val_curves.png      val loss and calorie MAE per epoch, 100-epoch baseline vs main model
+    val_curves.png      val loss and calorie MAE per epoch, 200-epoch baseline vs main model
     run_files/<run>/    config.json, history.csv (every epoch), summary.json for each run
 
 ## shared settings
@@ -18,7 +18,8 @@ differ only in what the name says.
 | baseline_cos_15ep | 0.248 | 47.3 | 4.3 | 4.2 | 3.0 |
 | baseline_cos_30ep | 0.227 | 44.0 | 3.9 | 3.8 | 2.8 |
 | baseline_cos_50ep | 0.209 | 41.3 | 3.5 | 3.5 | 2.5 |
-| **baseline_cos_100ep** | **0.196** | 39.1 | **3.3** | **3.2** | **2.4** |
+| baseline_cos_100ep | 0.196 | 39.1 | 3.3 | 3.2 | 2.4 |
+| **baseline_cos_200ep** | 0.185 | 36.8 | 3.1 | 3.1 | 2.2 |
 | main_view_15ep | 0.374 | 54.5 | 6.2 | 8.0 | 4.4 |
 | main_view_pw2_15ep | 0.391 | 54.4 | 6.4 | 8.7 | 4.6 |
 | main_view_pw2_abs0.3_15ep | 0.499 | 84.3 | 11.3 | 8.9 | 4.5 |
@@ -28,7 +29,8 @@ differ only in what the name says.
 | main_spatial_full_30ep | 0.300 | 50.8 | 5.5 | 5.3 | 3.6 |
 | main_spatial_50ep | 0.238 | 40.4 | 4.5 | 4.1 | 2.9 |
 | main_spatial_full_50ep | 0.269 | 46.9 | 5.0 | 4.7 | 3.1 |
-| **main_spatial_100ep** | 0.214 | **38.6** | 3.9 | 3.7 | 2.6 |
+| main_spatial_100ep | 0.214 | 38.6 | 3.9 | 3.7 | 2.6 |
+| **main_spatial_200ep** | **0.184** | **35.9** | 3.1 | 3.1 | 2.2 |
 | main_spatial_hybrid_30ep | 0.252 | 46.6 | 4.4 | 4.1 | 3.3 |
 | main_spatial_hybrid_lc0.3_30ep | 0.267 | 46.6 | 4.9 | 4.6 | 3.2 |
 | main_spatial_hybrid_50ep | 0.231 | 43.2 | 4.2 | 3.8 | 2.8 |
@@ -40,6 +42,7 @@ ingredient metrics for the main model runs:
 | main_spatial_30ep | 0.350 | 11.4 | 161 | = val loss | - |
 | main_spatial_50ep | 0.378 | 10.7 | 146 | = val loss | - |
 | main_spatial_100ep | 0.458 | 9.6 | 122 | = val loss | - |
+| main_spatial_200ep | 0.548 | 7.9 | 82 | = val loss | - |
 | main_spatial_full_30ep | 0.348 | 12.0 | 156 | = val loss | - |
 | main_spatial_full_50ep | 0.364 | 11.2 | 154 | = val loss | - |
 | main_spatial_hybrid_30ep | 0.347 | 11.9 | 186 | 0.349 | 19 |
@@ -59,18 +62,21 @@ correction: average size of the hybrid head's calorie correction per dish.
   | 30 | 0.227 | 0.272 | 0.045 |
   | 50 | 0.209 | 0.238 | 0.029 |
   | 100 | 0.196 | 0.214 | 0.018 |
+  | 200 | 0.185 | 0.184 | -0.001 |
 
-  the baseline is levelling off (best epoch 94, train loss 0.195 vs val 0.199). the main
-  model was still improving at epoch 100 (best epoch = last epoch). the flat last epochs of
-  each 30/50 run came from the cosine lr reaching ~0, not from the model being done
-- at 100 epochs the main model has the lowest calorie error of any run (38.6 vs 39.1 kcal for
-  the baseline, within noise, so on par). it still trails on protein, carbs and fat
+  from 100 to 200 epochs the main model gained 0.030 and the baseline 0.011. both are now
+  levelling off (best epoch 174 for the main model, 190 for the baseline). the flat last
+  epochs of each 30/50 run came from the cosine lr reaching ~0, not from the model being done
+- **at 200 epochs the main model is on par with the baseline**: val loss 0.184 vs 0.185,
+  calories 35.9 vs 36.8 kcal, protein 3.10 vs 3.13 g, carbs 3.11 vs 3.14 g, fat 2.22 vs
+  2.17 g. every difference is within single-seed noise, so the fair claim is "same accuracy
+  as the baseline, plus the ingredient list and grams that the baseline cannot give"
 - spatial tokens (7x7 grid per frame) beat view tokens (one averaged vector per frame) by a
   wide margin, carbs most of all
 - **recognition improves slowly with training.** presence F1 sat at ~0.35 through 30 epochs
-  in every setup, then rose to 0.378 at 50 and 0.458 at 100 epochs, while phantom calories
-  fell (161, 146, 122 kcal) and the grams error fell (11.4, 10.7, 9.6 g). so the early F1
-  plateau was too little training, not a hard limit. changing the loss and fine-tuning more
+  in every setup, then rose to 0.378 at 50, 0.458 at 100 and 0.548 at 200 epochs, while
+  phantom calories fell (161, 146, 122, 82 kcal) and the grams error fell (11.4, 10.7, 9.6,
+  7.9 g). so the early F1 plateau was too little training, not a hard limit. changing the loss and fine-tuning more
   of the resnet did not speed this up:
   - lowering pos_weight and penalizing grams on absent ingredients did not help
   - two-stage training (presence and mass only for epochs 1-10, nutrient loss from epoch 11)
@@ -92,8 +98,8 @@ correction: average size of the hybrid head's calorie correction per dish.
 
 ## final models (for the test split)
 
-- baseline: baseline_cos_100ep
-- main model: main_spatial_100ep (lookup only, fully interpretable, best calorie error)
+- baseline: baseline_cos_200ep
+- main model: main_spatial_200ep (lookup only, fully interpretable)
 
 the hybrid head was only run up to 50 epochs (0.231 vs 0.238 without it at 50), so it is
 reported as a val-only ablation.
