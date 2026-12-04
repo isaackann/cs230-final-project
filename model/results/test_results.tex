@@ -1,0 +1,112 @@
+% Final test results. Generated 2026-12-03 from runs/*/eval_test/metrics.json.
+% Protocol: fixed manifest frames (model/manifests/test.json), first k=4 views,
+% soft decode (m = p * r) for the ingredient model. The 320-epoch model is the
+% val-based pick (lowest val calorie MAE; 320 and 480 tied, 320 has lower bias),
+% proposed before test was run. These tables are honest only if that choice is
+% kept: do not swap in the 160-epoch run because it scores best on test.
+% The baseline is rescored here on the same manifest frames, so its numbers differ
+% from the baseline's own report (57.1 label_ok / 84.8 all on its own frames).
+% Requires \usepackage{booktabs}.
+
+% ---------------------------------------------------------------------------
+% Table 1: headline. Calorie MAE (kcal) on every test subset, k = 4 views.
+% ---------------------------------------------------------------------------
+\begin{table}[t]
+  \centering
+  \caption{Test calorie MAE (kcal) at 4 views on each test subset. \emph{label\_ok}
+  drops 4 dishes with flagged labels; \emph{no\_twins} drops 148 dishes with a
+  near-duplicate in train. Both models are scored on the same frames, so the baseline
+  differs slightly from its own report (57.1 / 84.8 on label\_ok / all).}
+  \label{tab:test-subsets}
+  \begin{tabular}{lcccc}
+    \toprule
+    Model & all & no\_twins & \textbf{label\_ok} & ok\_no\_twins \\
+          & ($n{=}676$) & ($n{=}528$) & ($n{=}672$) & ($n{=}526$) \\
+    \midrule
+    Baseline & 82.1 & 77.5 & 54.3 & 60.3 \\
+    Ingredient model (320 ep.) & 78.1 & 76.2 & 50.3 & 59.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------------
+% Table 2: headline nutrients on label_ok, with paired-bootstrap 95% CIs.
+% Bootstrap: 10,000 resamples of per-dish absolute-error differences.
+% ---------------------------------------------------------------------------
+\begin{table}[t]
+  \centering
+  \caption{Test MAE on \emph{label\_ok} ($n{=}672$) at 4 views. $\Delta$ is
+  ingredient model minus baseline (negative is better), with a paired-bootstrap
+  95\% confidence interval (10{,}000 resamples).}
+  \label{tab:test-nutrients}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lcccc}
+    \toprule
+    & Calories (kcal) & Protein (g) & Carbs (g) & Fat (g) \\
+    \midrule
+    Baseline          & 54.3 & 5.64 & 6.56 & 3.84 \\
+    Ingredient model  & 50.3 & \textbf{4.49} & \textbf{4.68} & \textbf{3.20} \\
+    \midrule
+    $\Delta$          & $-4.0$ & $-1.15$ & $-1.87$ & $-0.64$ \\
+    95\% CI           & $[-8.2, +0.2]$ & $[-1.67, -0.62]$ & $[-2.33, -1.43]$ & $[-0.96, -0.30]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------------
+% Table 3: label_ok split by whether the dish has a near-duplicate in train.
+% ---------------------------------------------------------------------------
+\begin{table}[t]
+  \centering
+  \caption{Test calorie MAE (kcal) on \emph{label\_ok} at 4 views, split by
+  whether the dish has a near-duplicate (twin) in train. $\Delta$ vs.\ baseline
+  with paired-bootstrap 95\% CI. The ingredient model's calorie gain comes almost
+  entirely from twin dishes; on unseen dishes longer training hurts.}
+  \label{tab:test-twins}
+  \begin{tabular}{lcc}
+    \toprule
+    & Twin in train ($n{=}146$) & No twin ($n{=}526$) \\
+    \midrule
+    Baseline                        & 32.6 & 60.3 \\
+    Ingredient, 160 epochs          & 23.2 & 55.3 \\
+    Ingredient, 320 epochs$^\star$ & 18.5 & 59.2 \\
+    Ingredient, 480 epochs          & 19.7 & 62.2 \\
+    \midrule
+    320 $-$ baseline, $\Delta$     & $-14.1$ $[-19.3, -9.1]$ & $-1.2$ $[-6.4, +4.1]$ \\
+    480 $-$ 160, $\Delta$          & $-3.5$ $[-6.9, -0.1]$   & $+7.0$ $[+2.6, +11.5]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------------
+% Table 4: every ingredient-model run (ablation), val vs test.
+% Val: 394 dishes (no twins, no flagged labels). Test: label_ok, 672 dishes.
+% All: cosine LR, full fine-tune, 4 views. "Mass" = mass parameterization.
+% ---------------------------------------------------------------------------
+\begin{table}[t]
+  \centering
+  \caption{All ingredient-model runs, 4 views. Val calorie MAE was used for model
+  selection; test numbers are reported for completeness and were not used for any
+  choice. Bias is mean signed calorie error on test.}
+  \label{tab:ablation}
+  \begin{tabular}{llrcccccr}
+    \toprule
+    & & & Val & \multicolumn{5}{c}{Test, \emph{label\_ok}} \\
+    Mass & Loss & Epochs & Cal. & Cal. & Prot. & Carbs & Fat & Bias \\
+    \midrule
+    \multicolumn{3}{l}{Baseline}   & 49.1 & 54.3 & 5.64 & 6.56 & 3.84 & $-15$ \\
+    \midrule
+    additive   & original   & 40  & 51.0 & 53.7 & 5.14 & 5.94 & 3.81 & $-5$ \\
+    additive   & + gated    & 40  & 51.1 & 55.2 & 4.97 & 6.27 & 3.81 & $-3$ \\
+    normalized & + gated    & 40  & 51.4 & 53.7 & 4.56 & 6.04 & 3.63 & $+5$ \\
+    additive   & + gated    & 80  & 44.9 & 51.2 & 4.63 & 5.61 & 3.46 & $-1$ \\
+    normalized & + gated    & 80  & 44.5 & 49.4 & 4.29 & 5.38 & 3.33 & $-7$ \\
+    normalized & + gated    & 160 & 37.9 & 48.3 & 4.36 & 4.88 & 3.07 & $-11$ \\
+    normalized & + gated    & 320$^\star$ & \textbf{35.2} & 50.3 & 4.49 & 4.68 & 3.20 & $-17$ \\
+    normalized & + gated    & 480 & 35.3 & 53.0 & 4.63 & 4.75 & 3.20 & $-28$ \\
+    \bottomrule
+  \end{tabular}
+  \\[2pt]
+  {\footnotesize $^\star$Selected on val. On test, 160 epochs scores 2.0\,kcal
+  lower than 320 (paired 95\% CI $[-5.3, +1.1]$), not a significant difference.}
+\end{table}
