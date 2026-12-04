@@ -5,6 +5,8 @@
 # by default it only PRINTS the plan, add --launch to really start it
 #   python3 infra/launch_training.py --cmd "train.py --data isaac --isaac_root {root} --isaac_repo {repo} --epochs 1"
 #   python3 infra/launch_training.py --launch --max-minutes 60 --cmd "..."
+# ingredient model (model/ at the repo root):
+#   python3 infra/launch_training.py --code model --max-minutes 90 --cmd "model/train.py --root {root} --run_name ingr_e40 --epochs 40"
 # {root} and {repo} get filled in with the paths on the instance
 import argparse
 import io
@@ -40,9 +42,30 @@ def make_code_tarball(isaac_repo):
     return buf
 
 
+def make_model_tarball():
+    # ingredient model: keep the repo layout (model/, model/manifests/, training/dataset.py)
+    # so model/data.py finds training/ and the manifests next to itself, and runs/ lands
+    # in the code folder that the boot script syncs to s3
+    repo = PROJECT.parent
+    files = sorted((repo / "model").glob("*.py")) + sorted((repo / "model" / "manifests").glob("*.json"))
+    files.append(repo / "training" / "dataset.py")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path in files:
+            tar.add(str(path), arcname=str(path.relative_to(repo)))
+        # the boot script runs summarize_runs.py from the code folder at the end
+        tar.add(str(PROJECT / "summarize_runs.py"), arcname="summarize_runs.py")
+        tar.add(str(PROJECT / "config.py"), arcname="config.py")  # summarize_runs imports TARGET_NAMES
+    buf.seek(0)
+    return buf
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--cmd", required=True, help="python command to run, like 'train.py --epochs 1'")
+    p.add_argument("--code", default="baseline", choices=["baseline", "model"],
+                   help="baseline: baseline/*.py at the top level; model: the ingredient model, "
+                        "run as 'model/train.py --root {root} ...'")
     p.add_argument("--instance-type", default="g5.xlarge", choices=ALLOWED_TYPES)
     p.add_argument("--max-minutes", type=int, default=120, help="instance shuts down after this no matter what")
     p.add_argument("--volume-gb", type=int, default=120)
@@ -78,11 +101,36 @@ def main():
     session = boto3.Session(profile_name=PROFILE, region_name=REGION)
     s3, ec2, ssm = session.client("s3"), session.client("ec2"), session.client("ssm")
 
-    s3.upload_fileobj(make_code_tarball(args.isaac_repo), BUCKET, "runs/%s/code.tgz" % run_id)
+    code = make_model_tarball() if args.code == "model" else make_code_tarball(args.isaac_repo)
+    s3.upload_fileobj(code, BUCKET, "runs/%s/code.tgz" % run_id)
     ami = ssm.get_parameter(Name=AMI_PARAM)["Parameter"]["Value"]
 
     tags = [{"Key": "project", "Value": "cs230-nutrition5k"}, {"Key": "Name", "Value": run_id}]
-    resp = ec2.run_instances(
+    # gpu capacity runs out per availability zone, so try each zone's default subnet in turn
+    from botocore.exceptions import ClientError
+    subnets = sorted((s["AvailabilityZone"], s["SubnetId"]) for s in ec2.describe_subnets(
+        Filters=[{"Name": "default-for-az", "Values": ["true"]}])["Subnets"])
+    resp = None
+    for az, subnet in subnets:
+        try:
+            resp = launch(ec2, args, ami, user_data, tags, subnet)
+            print("\nzone", az)
+            break
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "InsufficientInstanceCapacity":
+                raise
+            print("no", args.instance_type, "capacity in", az)
+    if resp is None:
+        raise SystemExit("no capacity in any zone; nothing launched. retry later or try another --instance-type")
+    instance_id = resp["Instances"][0]["InstanceId"]
+    print("launched", instance_id, "using ami", ami)
+    print("stop it early if needed:  aws ec2 terminate-instances --instance-ids", instance_id,
+          "--profile cs230 --region us-east-2")
+
+
+def launch(ec2, args, ami, user_data, tags, subnet):
+    return ec2.run_instances(
+        SubnetId=subnet,
         ImageId=ami,
         InstanceType=args.instance_type,
         MinCount=1,
@@ -99,10 +147,6 @@ def main():
         TagSpecifications=[{"ResourceType": "instance", "Tags": tags},
                            {"ResourceType": "volume", "Tags": tags}],
     )
-    instance_id = resp["Instances"][0]["InstanceId"]
-    print("\nlaunched", instance_id, "using ami", ami)
-    print("stop it early if needed:  aws ec2 terminate-instances --instance-ids", instance_id,
-          "--profile cs230 --region us-east-2")
 
 
 if __name__ == "__main__":
