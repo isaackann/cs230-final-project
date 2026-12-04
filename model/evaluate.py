@@ -58,7 +58,9 @@ def pick(res, keep):
 
 def load_ingredient(path, root, device):
     ckpt = torch.load(path, map_location="cpu", weights_only=False)
-    cfg = Config(**{**ckpt["config"], "root": root, "pretrained": False})
+    # Pre-normalization checkpoints have no typical_grams buffer and used additive grams.
+    cfg = Config(**{"mass_parameterization": "additive", **ckpt["config"],
+                    "root": root, "pretrained": False})
     vocab = Vocabulary(Nutrition5kViews(root, "train", augment=False))
     if not torch.equal(vocab.index, ckpt["vocab_index"]):
         raise ValueError("train vocabulary differs from the checkpoint's; was the index rebuilt?")

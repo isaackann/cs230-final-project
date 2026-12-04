@@ -13,8 +13,9 @@ torch.manual_seed(0)
 PER_GRAM = torch.rand(K, 4) * torch.tensor([5.0, 0.5, 0.5, 0.5])
 
 
-def make(freeze_mode="layer4"):
-    return IngredientNet(PER_GRAM, d=64, heads=4, layers=2, freeze_mode=freeze_mode, pretrained=False)
+def make(freeze_mode="layer4", mass_parameterization="normalized"):
+    return IngredientNet(PER_GRAM, d=64, heads=4, layers=2, freeze_mode=freeze_mode,
+                         pretrained=False, mass_parameterization=mass_parameterization)
 
 
 def close(a, b, tol=1e-4):
@@ -103,13 +104,32 @@ def test_freeze_modes():
 
 
 def test_mass_prior():
-    model = make().eval()
     med = torch.linspace(2, 300, K)
-    model.init_mass_prior(med)
-    with torch.no_grad():
-        model.mass_mlp[-1].weight.zero_(); model.mass_mlp[-1].bias.zero_()
-        out = model(torch.randn(1, 1, 3, 224, 224))
-    assert torch.allclose(out["r"][0], med, rtol=1e-3)
+    images = torch.randn(1, 1, 3, 224, 224)
+    for mode in ("normalized", "additive"):
+        model = make(mass_parameterization=mode).eval()
+        model.init_mass_prior(med)
+        with torch.no_grad():
+            if mode == "additive":
+                model.mass_mlp[-1].weight.zero_(); model.mass_mlp[-1].bias.zero_()
+            out = model(images)
+        assert torch.allclose(out["r"][0], med, rtol=1e-3)
+        restored = make(mass_parameterization=mode).eval()
+        restored.load_state_dict(model.state_dict(), strict=True)
+        with torch.no_grad():
+            assert torch.allclose(restored(images)["r"], out["r"])
+
+        if mode == "normalized":
+            # A single shared latent shift doubles every ingredient's typical grams.
+            with torch.no_grad():
+                shift = torch.log(torch.expm1(torch.tensor(2.0))) - model.mass_b[0]
+                model.mass_mlp[-1].bias.fill_(shift)
+            out = model(images)
+            assert torch.allclose(out["r"][0], 2 * med, rtol=1e-4)
+            out["r"].sum().backward()
+            grad_per_gram = model.mass_b.grad / med
+            assert (grad_per_gram > 0).all() and torch.isfinite(grad_per_gram).all()
+            assert torch.allclose(grad_per_gram, grad_per_gram[0].expand_as(grad_per_gram))
 
 
 def test_presence_prior():
@@ -131,7 +151,9 @@ def test_losses_and_grads():
     totals = torch.stack([nutr[:, 0], grams.sum(1), nutr[:, 1], nutr[:, 2], nutr[:, 3]], 1)
     out = model(images)
     loss, parts = ingredient_losses(out, model, present, grams, totals, torch.ones(5))
-    assert torch.isfinite(loss) and set(parts) == {"presence", "mass", "nutrients", "total_mass", "sum_mass"}
+    assert torch.isfinite(loss) and set(parts) == {
+        "presence", "mass", "nutrients", "total_mass", "sum_mass",
+        "gated_mass_present", "gated_mass_absent"}
     loss.backward()
     assert model.queries.grad is not None and model.encoder.resnet.layer4[0].conv1.weight.grad is not None
     assert model.encoder.resnet.layer1[0].conv1.weight.grad is None
@@ -184,6 +206,51 @@ def test_correction_curves():
     assert get("mass", "oracle", 1) <= get("mass", "random", 1) + 1e-6
 
 
+def test_gated_mass_supervision():
+    # Equal nutrient densities let wrong ingredient masses cancel in every total.
+    class Lookup:
+        def decode(self, p, r):
+            m = p * r
+            return m, m.sum(1, keepdim=True).expand(-1, 4), m.sum(1)
+
+    model = Lookup()
+    logits = torch.zeros(1, 2, requires_grad=True)
+    r = torch.tensor([[20.0, 20.0]], requires_grad=True)
+    out = {"logits": logits, "p": logits.sigmoid(), "r": r, "total_mass": torch.tensor([20.0])}
+    y, g = torch.tensor([[1.0, 0.0]]), torch.tensor([[20.0, 0.0]])
+    totals, std = torch.full((1, 5), 20.0), torch.ones(5)
+    weights = LossWeights(presence=0, mass=0, nutrients=0, total_mass=0, sum_mass=0)
+    loss, parts = ingredient_losses(out, model, y, g, totals, std, weights, mass_scale=20.0)
+    assert parts["nutrients"] == parts["sum_mass"] == 0
+    assert parts["gated_mass_present"] == parts["gated_mass_absent"] == 0.5
+    assert loss.item() == 1.0   # final masses are wrong even though all totals match
+    loss.backward()
+    # Gradient descent increases true-ingredient quantities and suppresses leakage.
+    assert logits.grad[0, 0] < 0 and logits.grad[0, 1] > 0
+    assert r.grad[0, 0] < 0 and r.grad[0, 1] > 0
+
+    # Duplicating absent classes does not multiply the absent group's penalty.
+    out_more = {"logits": torch.zeros(1, 3), "p": torch.full((1, 3), 0.5),
+                "r": torch.full((1, 3), 20.0), "total_mass": torch.tensor([20.0])}
+    _, more = ingredient_losses(out_more, model, torch.tensor([[1., 0., 0.]]),
+                                torch.tensor([[20., 0., 0.]]), totals, std,
+                                weights, mass_scale=20.0)
+    assert more["gated_mass_absent"] == parts["gated_mass_absent"]
+    _, scaled = ingredient_losses(out, model, y, g, totals, std, weights, mass_scale=40.0)
+    assert scaled["gated_mass_present"] == scaled["gated_mass_absent"] == 0.25
+
+    _, all_present = ingredient_losses(out, model, torch.ones_like(y), torch.full_like(g, 20),
+                                       totals, std, weights, mass_scale=20.0)
+    assert all_present["gated_mass_absent"] == 0
+
+    # Disabling the new terms recovers the original weighted objective exactly.
+    legacy = LossWeights(gated_mass_present=0, gated_mass_absent=0)
+    old_loss, old_parts = ingredient_losses(out, model, y, g, totals, std, legacy, mass_scale=20.0)
+    expected = (old_parts["presence"] + old_parts["mass"] + old_parts["nutrients"]
+                + 0.5 * old_parts["total_mass"] + 0.5 * old_parts["sum_mass"])
+    assert abs(old_loss.item() - expected) < 1e-6
+
+
 def main():
     model = make().eval()
     images = torch.randn(2, 3, 3, 224, 224)
@@ -200,6 +267,7 @@ def main():
     test_mass_prior()
     test_presence_prior()
     test_losses_and_grads()
+    test_gated_mass_supervision()
     test_correction_curves()
     print("all ingredient model tests passed")
 

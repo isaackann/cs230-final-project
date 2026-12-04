@@ -9,3 +9,4 @@ workshop/
 .DS_Store
 AGENTS.md
 data/
+*.pt

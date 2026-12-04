@@ -6,7 +6,7 @@ a presence head and a mass head per ingredient, and a fixed nutrient lookup.
     -> 1x1 conv to d, + learned 2D position embedding       (B, V*49, d)
     -> K ingredient queries, TransformerDecoder (query self-attention and
        joint cross-attention over the tokens of all real frames)
-    -> p_k = sigmoid(presence logit),  r_k = softplus(mass) grams
+    -> p_k = sigmoid(presence logit), r_k = typical_grams_k * softplus(mass)
     -> gated mass m_k = p_k * r_k,  nutrients = m @ per_gram (calories, fat, carb, protein)
 
 No view-order embedding: the frames are an unordered set, so outputs do not
@@ -45,10 +45,15 @@ class IngredientNet(nn.Module):
     """per_gram: (K, 4) nutrients per gram for the K vocabulary ingredients."""
 
     def __init__(self, per_gram, d=256, heads=8, layers=2, dropout=0.1,
-                 freeze_mode="full", pretrained=True):
+                 freeze_mode="full", pretrained=True, mass_parameterization="normalized"):
         super().__init__()
+        if mass_parameterization not in ("normalized", "additive"):
+            raise ValueError(f"bad mass parameterization {mass_parameterization}")
+        self.mass_parameterization = mass_parameterization
         self.num_ingredients = per_gram.shape[0]
         self.register_buffer("per_gram", per_gram.float().clone())
+        if mass_parameterization == "normalized":
+            self.register_buffer("typical_grams", torch.ones(self.num_ingredients))
 
         self.encoder = Encoder(pretrained)
         self.proj = nn.Conv2d(2048, d, kernel_size=1)
@@ -66,6 +71,12 @@ class IngredientNet(nn.Module):
         # (init_mass_prior sets it from train grams).
         self.mass_mlp = nn.Sequential(nn.Linear(2 * d, d), nn.GELU(), nn.Dropout(dropout), nn.Linear(d, 1))
         self.mass_b = nn.Parameter(torch.zeros(self.num_ingredients))
+        if mass_parameterization == "normalized":
+            # Exactly one typical portion initially, independent of random features.
+            nn.init.zeros_(self.mass_mlp[-1].weight)
+            nn.init.zeros_(self.mass_mlp[-1].bias)
+            with torch.no_grad():
+                self.mass_b.fill_(torch.log(torch.expm1(torch.tensor(1.0))).item())
         # Auxiliary dish-mass head on the global token.
         self.total_mass = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 1))
 
@@ -99,7 +110,11 @@ class IngredientNet(nn.Module):
     def init_mass_prior(self, median_grams):
         """Start r_k near each ingredient's median train grams (when present)."""
         g = median_grams.clamp(min=1.0).to(self.mass_b)
-        self.mass_b.copy_(g + torch.log(-torch.expm1(-g)))  # inverse softplus
+        if self.mass_parameterization == "normalized":
+            self.typical_grams.copy_(g)
+            self.mass_b.fill_(torch.log(torch.expm1(g.new_tensor(1.0))).item())
+        else:
+            self.mass_b.copy_(g + torch.log(-torch.expm1(-g)))  # inverse softplus
 
     def tokens(self, images, mask):
         """(B, V*49, d) tokens; only real frames go through the encoder."""
@@ -127,6 +142,8 @@ class IngredientNet(nn.Module):
         logits = (q * self.presence_w).sum(-1) + self.presence_b
         mass_in = torch.cat([q, g.unsqueeze(1).expand_as(q)], dim=-1)
         r = F.softplus(self.mass_mlp(mass_in).squeeze(-1) + self.mass_b)
+        if self.mass_parameterization == "normalized":
+            r = r * self.typical_grams
         p = torch.sigmoid(logits)
         return {
             "logits": logits,                       # (B, K)

@@ -1,6 +1,6 @@
 """Train the ingredient model.
 
-    .venv/bin/python model/train.py --run_name ingr_full --root data --epochs 15
+    .venv/bin/python model/train.py --run_name ingr_e80_normalized --root data --epochs 80
     .venv/bin/python model/train.py --run_name smoke --limit 32 --epochs 2 --pretrained false
 
 Writes runs/<run_name>/ with config.json, history.csv, summary.json, best.pt, last.pt,
@@ -47,7 +47,8 @@ class Config:
     weight_decay: float = 1e-4
     grad_clip: float = 1.0
     batch_size: int = 16
-    epochs: int = 15
+    epochs: int = 80
+    mass_parameterization: str = "normalized"  # additive reproduces the original head
     seed: int = 0
     min_train_views: int = 1
     num_views: int = 4            # max train frames, as in the baseline
@@ -58,6 +59,8 @@ class Config:
     w_nutrients: float = 1.0
     w_total_mass: float = 0.5
     w_sum_mass: float = 0.5
+    w_gated_mass_present: float = 1.0
+    w_gated_mass_absent: float = 1.0
     use_asl: bool = True
     num_workers: int = 4
     limit: int = 0                # >0: only this many train and val dishes (smoke tests)
@@ -133,7 +136,8 @@ def lr_factor(cfg, step, total_steps, warmup_steps):
 
 def build_model(cfg, vocab):
     return IngredientNet(vocab.per_gram, d=cfg.d, heads=cfg.heads, layers=cfg.layers,
-                         dropout=cfg.dropout, freeze_mode=cfg.freeze_mode, pretrained=cfg.pretrained)
+                         dropout=cfg.dropout, freeze_mode=cfg.freeze_mode, pretrained=cfg.pretrained,
+                         mass_parameterization=cfg.mass_parameterization)
 
 
 def main(cfg):
@@ -180,8 +184,13 @@ def main(cfg):
     print(f"trainable params {sum(p.numel() for p in backbone + new) / 1e6:.1f}M "
           f"(backbone {sum(p.numel() for p in backbone) / 1e6:.1f}M)")
 
-    weights = LossWeights(cfg.w_presence, cfg.w_mass, cfg.w_nutrients, cfg.w_total_mass,
-                          cfg.w_sum_mass, cfg.use_asl)
+    weights = LossWeights(presence=cfg.w_presence, mass=cfg.w_mass,
+                          nutrients=cfg.w_nutrients, total_mass=cfg.w_total_mass,
+                          sum_mass=cfg.w_sum_mass, use_asl=cfg.use_asl,
+                          gated_mass_present=cfg.w_gated_mass_present,
+                          gated_mass_absent=cfg.w_gated_mass_absent)
+    mass_scale = vocab.mean_present_grams
+    print(f"final ingredient-mass loss scale: {mass_scale:.3f}g (train mean per present ingredient)")
     totals_std = train_ds.totals_std.float()
     per_gram = vocab.per_gram.float()
 
@@ -198,7 +207,7 @@ def main(cfg):
             out = model(images, mask)
             loss, parts = ingredient_losses(
                 out, model, vocab.select(batch["present"]).to(device), vocab.select(batch["grams"]).to(device),
-                batch["totals"].to(device), totals_std.to(device), weights)
+                batch["totals"].to(device), totals_std.to(device), weights, mass_scale=mass_scale)
             optimizer.zero_grad()
             loss.backward()
             if cfg.grad_clip:
@@ -226,7 +235,7 @@ def main(cfg):
               f"time {row['epoch_time_s']:.0f}s")
 
         ckpt = {"model": model.state_dict(), "epoch": epoch, "config": asdict(cfg),
-                "vocab_index": vocab.index, "totals_std": totals_std}
+                "vocab_index": vocab.index, "totals_std": totals_std, "mass_scale_g": mass_scale}
         torch.save(ckpt, run_dir / "last.pt")
         if row["val_loss"] < best:
             best, best_row, best_epoch = row["val_loss"], row, epoch
@@ -238,6 +247,10 @@ def main(cfg):
                "min_train_views": cfg.min_train_views, "epochs_requested": cfg.epochs,
                "epochs_run": cfg.epochs, "best_metric": "val_loss", "best_epoch": best_epoch,
                "best_checkpoint": str(run_dir / "best.pt"),
+               "w_gated_mass_present": cfg.w_gated_mass_present,
+               "w_gated_mass_absent": cfg.w_gated_mass_absent,
+               "mass_scale_g": mass_scale,
+               "mass_parameterization": cfg.mass_parameterization,
                "train_time_s": round(time.time() - start, 1),
                **{f"best_{k}": v for k, v in best_row.items() if k not in ("epoch",)}}
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))

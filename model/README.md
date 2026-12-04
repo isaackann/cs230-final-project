@@ -13,7 +13,18 @@ computes calories, fat, carbs and protein with the Nutrition5k per-gram table.
 - nutrients = m @ per_gram (fixed). exact on val labels given true grams (see oracle.py)
 - losses: asymmetric loss on presence (summed over ingredients), log-gram L1 on present
   ingredients only, z-scored L1 on the 4 nutrients, total mass (aux head), and sum of m_k vs mass
-- presence and mass biases start at train prevalence and median grams
+- presence starts at train prevalence. The normalized mass head predicts
+  `r_k = typical_grams_k * softplus(z_k + b_k)`, using each ingredient's training
+  median grams (minimum 1 g). The final mass projection starts at zero and
+  `softplus(b_k) = 1`, so initial conditional grams equal the training medians.
+- `--mass_parameterization additive` selects the original unscaled softplus head.
+  Evaluation automatically uses additive mode for older checkpoints without this
+  config field. Normalized checkpoints save their training-derived typical grams.
+- final masses `m = p*r` also receive gram-space L1 supervision, including zeros for
+  absent ingredients. Present and absent errors are averaged separately per dish,
+  then divided by the training-set mean grams per present ingredient. Each term
+  has weight 1 by default (`--w_gated_mass_present`, `--w_gated_mass_absent`).
+  The conditional log-gram loss on `r` remains active.
 
 ## files
 
@@ -32,7 +43,7 @@ computes calories, fat, carbs and protein with the Nutrition5k per-gram table.
     .venv/bin/python model/test_net.py                                  # "all ingredient model tests passed"
     .venv/bin/python model/oracle.py --root data                        # oracle table
     .venv/bin/python model/train.py --run_name smoke --limit 32 --epochs 2 --pretrained false
-    .venv/bin/python model/train.py --run_name ingr_full --epochs 15
+    .venv/bin/python model/train.py --run_name ingr_e80_normalized --epochs 80
     .venv/bin/python model/evaluate.py --ckpt runs/ingr_full/best.pt --split val      # also tunes tau
     .venv/bin/python model/evaluate.py --baseline_ckpt <baseline best.pt> --split val   # same frames as above
     .venv/bin/python model/evaluate.py --ckpt runs/ingr_full/best.pt --split test     # final numbers only
@@ -42,3 +53,34 @@ reach presence F1 above 0.95 on those dishes (0.975 and 26 kcal on 2026-11-25).
 
 Train once with the shared `train_transform`. Wearable degradation is a separate experiment that has to be
 applied to the baseline as well.
+
+## Final-mass supervision comparison
+
+The existing `runs/ingr_e40` checkpoint predates the final-mass losses. For a matched
+40-epoch run with those losses enabled:
+
+    .venv/bin/python model/train.py --run_name ingr_e40_mass --root data --epochs 40 --mass_parameterization additive
+
+Set both `--w_gated_mass_present 0 --w_gated_mass_absent 0` to reproduce the previous
+training objective. The weights are initial experiment settings, not tuned values.
+Architecture, learning rates, scheduler and checkpoint selection are unchanged.
+`history.csv` logs the two unweighted normalized losses separately; checkpoints and
+`summary.json` record `mass_scale_g`, computed only from training labels.
+Evaluate on validation first and compare calorie MAE, present-ingredient mass error,
+and absent-ingredient leakage together; use a new run directory to preserve the
+original checkpoint. No test-set evaluation is needed to select these settings.
+
+## Normalized mass-head experiment
+
+New training defaults to the normalized mass head and 80 epochs. For the next run:
+
+    .venv/bin/python model/train.py --run_name ingr_e80_normalized --root data --epochs 80 --mass_parameterization normalized
+    .venv/bin/python model/evaluate.py --ckpt runs/ingr_e80_normalized/best.pt --root data --split val
+
+This run retains the gated and conditional-mass losses, full-backbone fine-tuning,
+learning rates, frame sampling, and attention architecture. Cosine decay spans all
+80 epochs; checkpoint selection remains validation nutrient loss. Start a fresh
+run, rather than resuming the additive checkpoint with new mass-head semantics.
+Changing both the head and schedule tests their combined benefit; an additive
+80-epoch run would be needed to separate their effects. No full run has been
+performed as part of this implementation.
