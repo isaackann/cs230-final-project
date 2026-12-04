@@ -1,0 +1,47 @@
+{
+  "ckpt": "runs/epochs_320_layer4/best.pt",
+  "split": "test",
+  "views": 4,
+  "subsets": {
+    "all": {
+      "num_views": 4,
+      "subset": "all",
+      "n_dishes": 676,
+      "calories_mae": 78.26368713378906,
+      "protein_mae": 5.2359418869018555,
+      "carbs_mae": 6.707122802734375,
+      "fat_mae": 6.018791675567627,
+      "calories_mae_pct_of_mean": 31.043428452040157
+    },
+    "no_twins": {
+      "num_views": 4,
+      "subset": "no_twins",
+      "n_dishes": 528,
+      "calories_mae": 74.8590087890625,
+      "protein_mae": 5.976206302642822,
+      "carbs_mae": 6.725153923034668,
+      "fat_mae": 5.565563678741455,
+      "calories_mae_pct_of_mean": 28.060970018330725
+    },
+    "label_ok": {
+      "num_views": 4,
+      "subset": "label_ok",
+      "n_dishes": 672,
+      "calories_mae": 50.42127227783203,
+      "protein_mae": 4.964258670806885,
+      "carbs_mae": 5.060083389282227,
+      "fat_mae": 3.514307737350464,
+      "calories_mae_pct_of_mean": 22.440835233732066
+    },
+    "ok_no_twins": {
+      "num_views": 4,
+      "subset": "ok_no_twins",
+      "n_dishes": 526,
+      "calories_mae": 57.67682647705078,
+      "protein_mae": 5.875088691711426,
+      "carbs_mae": 5.771849155426025,
+      "fat_mae": 3.9727091789245605,
+      "calories_mae_pct_of_mean": 23.038163031373923
+    }
+  }
+}
