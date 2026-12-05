@@ -1,5 +1,11 @@
 # CS230 final project: nutrition estimation from multi-view food images
 
+> **Note:** `main` only has the data pipeline. The model work is on branches:
+>
+> - `isaac/main-model`: the final ingredient model (`model/`), its runs (`runs/`), and the results in the final report
+> - `jiapei/main-model`: another version of the ingredient-attention model (`main_model/`)
+> - `baseline`: the direct-regression ResNet-50 baseline (`baseline/`)
+
 A multi-task model (shared ResNet-50 encoder, ingredient attention over views,
 ingredient classification and mass regression heads) trained on
 [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) to
